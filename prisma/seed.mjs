@@ -33,6 +33,30 @@ const inquiries = [
   },
 ];
 
+const replies = [
+  {
+    id: "44444444-4444-4444-8444-444444444444",
+    inquiryId: "11111111-1111-4111-8111-111111111111",
+    name: "Rowan Ellis",
+    message:
+      "Would scanned PDFs work with this, or does the text need to be extracted first?",
+  },
+  {
+    id: "55555555-5555-4555-8555-555555555555",
+    inquiryId: "11111111-1111-4111-8111-111111111111",
+    name: "Casey Meridian",
+    message:
+      "Following this one — asking questions about scanned PDFs would be really useful.",
+  },
+  {
+    id: "66666666-6666-4666-8666-666666666666",
+    inquiryId: "22222222-2222-4222-8222-222222222222",
+    name: "Alex Fontaine",
+    message:
+      "Would the tier segmentation approach work for markets outside California too?",
+  },
+];
+
 async function main() {
   const raw = await readFile(path.join("data", "projects.json"), "utf8");
   const projects = JSON.parse(raw);
@@ -92,6 +116,19 @@ async function main() {
         email: inquiry.email,
         question: inquiry.question,
         projectId: project.id,
+      },
+    });
+  }
+
+  for (const reply of replies) {
+    await prisma.reply.upsert({
+      where: { id: reply.id },
+      update: { name: reply.name, message: reply.message },
+      create: {
+        id: reply.id,
+        name: reply.name,
+        message: reply.message,
+        inquiryId: reply.inquiryId,
       },
     });
   }

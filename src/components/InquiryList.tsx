@@ -58,6 +58,25 @@ export default function InquiryList({ data, loadError }: InquiryListProps) {
               <p className="mt-1.5 text-sm leading-6 text-muted">
                 {inquiry.question}
               </p>
+              {inquiry.replies.length > 0 && (
+                <ul className="mt-3 flex flex-col gap-2 border-l-2 border-zinc-200 pl-3 dark:border-zinc-700">
+                  {inquiry.replies.map((reply) => (
+                    <li key={reply.id}>
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="text-xs font-medium text-foreground">
+                          {reply.name}
+                        </p>
+                        <p className="text-xs text-muted">
+                          {formatDate(reply.createdAt)}
+                        </p>
+                      </div>
+                      <p className="mt-1 text-sm leading-6 text-muted">
+                        {reply.message}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>

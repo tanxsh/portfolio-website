@@ -1,11 +1,13 @@
 import { prisma } from "./prisma";
 import type { InquiryFields } from "./validateInquiry";
+import type { ReplySummary } from "./replyStore";
 
 export type InquirySummary = {
   id: string;
   name: string;
   question: string;
   createdAt: string;
+  replies: ReplySummary[];
 };
 
 export type ProjectWithInquiries = {
@@ -25,10 +27,12 @@ export async function projectExists(id: string): Promise<boolean> {
   return row !== null;
 }
 
+export type InquiryCreated = Omit<InquirySummary, "replies">;
+
 export async function createInquiry(
   projectId: string,
   fields: InquiryFields,
-): Promise<InquirySummary> {
+): Promise<InquiryCreated> {
   const inquiry = await prisma.inquiry.create({
     data: {
       name: fields.name,
@@ -53,7 +57,10 @@ export async function getProjectWithInquiries(
     where: { id },
     include: {
       technologies: { orderBy: { name: "asc" } },
-      inquiries: { orderBy: { createdAt: "desc" } },
+      inquiries: {
+        orderBy: { createdAt: "desc" },
+        include: { replies: { orderBy: { createdAt: "asc" } } },
+      },
     },
   });
 
@@ -71,6 +78,12 @@ export async function getProjectWithInquiries(
       name: inquiry.name,
       question: inquiry.question,
       createdAt: inquiry.createdAt.toISOString(),
+      replies: inquiry.replies.map((reply) => ({
+        id: reply.id,
+        name: reply.name,
+        message: reply.message,
+        createdAt: reply.createdAt.toISOString(),
+      })),
     })),
   };
 }

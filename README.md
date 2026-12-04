@@ -56,6 +56,8 @@ All endpoints are JSON in and JSON out. Every handler logs `METHOD path status`
 | `/api/blogs/[id]`         | `GET`, `PUT`, `DELETE` | `200`, `400`, `404`, `500` |
 | `/api/projects/[id]`      | `GET`, `PUT`, `DELETE` | `200`, `400`, `404`, `500` |
 | `/api/radar/[id]`         | `GET`, `PUT`, `DELETE` | `200`, `400`, `404`, `500` |
+| `/api/projects/[id]/inquiries` | `GET`, `POST` | `200`, `201`, `400`, `404`, `500` |
+| `/api/inquiries/[id]/replies` | `POST`     | `201`, `400`, `404`, `500` |
 
 `400` means invalid JSON or failed validation (the body contains `{ error, errors }` with field errors), `404` an unknown id (`{ error: "… not found." }`), and `500` a storage failure. `GET` responses are never cached.
 

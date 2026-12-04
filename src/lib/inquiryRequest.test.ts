@@ -51,8 +51,27 @@ describe("handleProjectInquiriesGet", () => {
       title: "Sample Project",
       technologies: ["Go", "Python"],
       inquiries: [
-        { id: "inquiry-2", name: "Newest", question: "q2", createdAt: "2026-12-02T00:00:00.000Z" },
-        { id: "inquiry-1", name: "Older", question: "q1", createdAt: "2026-12-01T00:00:00.000Z" },
+        {
+          id: "inquiry-2",
+          name: "Newest",
+          question: "q2",
+          createdAt: "2026-12-02T00:00:00.000Z",
+          replies: [
+            {
+              id: "reply-1",
+              name: "Tanish",
+              message: "Answer",
+              createdAt: "2026-12-02T01:00:00.000Z",
+            },
+          ],
+        },
+        {
+          id: "inquiry-1",
+          name: "Older",
+          question: "q1",
+          createdAt: "2026-12-01T00:00:00.000Z",
+          replies: [],
+        },
       ],
     });
 
@@ -69,6 +88,7 @@ describe("handleProjectInquiriesGet", () => {
     });
     expect(body.inquiries).toHaveLength(2);
     expect(body.inquiries[0].name).toBe("Newest");
+    expect(body.inquiries[0].replies[0].message).toBe("Answer");
     expect(JSON.stringify(body)).not.toContain("email");
   });
 
