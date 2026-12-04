@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import InquirySection from "@/components/InquirySection";
 import { getProjectBySlug } from "@/lib/projectStore";
 
 export async function generateMetadata(
@@ -61,6 +62,8 @@ async function ProjectContent({
       >
         View Project
       </a>
+
+      <InquirySection projectId={project.id} />
     </div>
   );
 }

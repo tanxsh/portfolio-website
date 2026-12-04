@@ -3,8 +3,19 @@ import {
   createInquiry,
   getProjectWithInquiries,
   projectExists,
+  type InquirySummary,
 } from "@/lib/inquiryStore";
 import { validateInquiry } from "@/lib/validateInquiry";
+
+export type ProjectInquiriesResponse = {
+  project: {
+    id: string;
+    slug: string;
+    title: string;
+    technologies: string[];
+  };
+  inquiries: InquirySummary[];
+};
 
 function jsonResponse(
   method: string,
@@ -27,23 +38,19 @@ export async function handleProjectInquiriesGet(id: string): Promise<Response> {
       return jsonResponse("GET", path, 404, { error: "Project not found." });
     }
 
-    return jsonResponse(
-      "GET",
-      path,
-      200,
-      {
-        project: {
-          id: project.id,
-          slug: project.slug,
-          title: project.title,
-          technologies: project.technologies,
-        },
-        inquiries: project.inquiries,
+    const response: ProjectInquiriesResponse = {
+      project: {
+        id: project.id,
+        slug: project.slug,
+        title: project.title,
+        technologies: project.technologies,
       },
-      {
-        "Cache-Control": "no-store",
-      },
-    );
+      inquiries: project.inquiries,
+    };
+
+    return jsonResponse("GET", path, 200, response, {
+      "Cache-Control": "no-store",
+    });
   } catch {
     return jsonResponse("GET", path, 500, {
       error: "Failed to load the project.",
