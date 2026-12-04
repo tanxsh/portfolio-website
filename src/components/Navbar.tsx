@@ -11,7 +11,6 @@ const links = [
   { href: "/radar", label: "Tech Radar" },
   { href: "/blogs", label: "Blogs" },
   { href: "/contact-me", label: "Contact Me" },
-  { href: "/contact-me-server-form", label: "Contact (Server Form)" },
   { href: "/admin", label: "Admin" },
 ];
 

@@ -1,15 +1,77 @@
 # Portfolio — ISBA2438
 
-A personal portfolio built with Next.js (App Router), TypeScript, and Tailwind CSS.
+A personal portfolio built with Next.js (App Router), TypeScript, and Tailwind CSS,
+backed by PostgreSQL through Prisma and run locally with Docker Compose.
 
 ## Getting started
 
+Prerequisites: [Docker Desktop](https://www.docker.com/products/docker-desktop/)
+(includes Compose) and Git. Ports **3000** (the app) and **5432** (PostgreSQL,
+published on `127.0.0.1`) must be free.
+
+From a fresh checkout:
+
 ```bash
+git clone https://github.com/tanxsh/portfolio-website.git
+cd portfolio-website
+cp .env.example .env
+docker compose up --build -d
+docker compose exec app npx prisma db seed
+```
+
+Then open http://localhost:3000 in your browser.
+
+Notes:
+
+- The first `docker compose up --build -d` builds the app image (this takes a
+  few minutes) and starts two services: `db` (PostgreSQL 17) and `app`
+  (Next.js). The app container runs `npx prisma migrate deploy`
+  automatically every time it starts, so the schema is created without any
+  manual step.
+- The projects appear only after the seeding step — until `prisma db seed`
+  has run, `/projects` and `/admin/projects` are empty.
+
+### Running `npm run dev` against the compose database
+
+You can also develop outside Docker while the database runs in Compose:
+
+```bash
+docker compose up -d db
 npm install
+npx prisma generate
+npx prisma migrate deploy
 npm run dev
 ```
 
-Open http://localhost:3000 in your browser.
+`npm run dev` reads `DATABASE_URL` from `.env`, which points at
+`localhost:5432` — the published port of the compose `db` service.
+
+## Environment variables
+
+All values below are the examples from `.env.example`. They are **local
+development values only** — do not reuse them anywhere public.
+
+| Variable            | Example value                                                              | What it is for                                                                       |
+| ------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `POSTGRES_USER`     | `portfolio_app`                                                            | PostgreSQL user created by the `db` container; the app connects as this user.        |
+| `POSTGRES_PASSWORD` | `portfolio_dev_password`                                                   | Password for that user.                                                              |
+| `POSTGRES_DB`       | `portfolio`                                                                | Database created on first start.                                                     |
+| `POSTGRES_PORT`     | `5432`                                                                     | Host port the database is published on (bound to `127.0.0.1` in `compose.yaml`).     |
+| `DATABASE_URL`      | `postgresql://portfolio_app:portfolio_dev_password@localhost:5432/portfolio` | Connection string used by Prisma (migrations, seed and `npm run dev`) on your host. |
+
+`DATABASE_URL` uses **two different hosts**: on your host (seed, `npm run dev`,
+the Prisma CLI) it must say `localhost`, while inside the compose network the
+`app` service gets its own `DATABASE_URL` with `db` as the host
+(see `compose.yaml`) — the `.env` file is not copied into the image.
+
+## Local URLs
+
+| URL                                                                 | What it is                                                     |
+| ------------------------------------------------------------------- | -------------------------------------------------------------- |
+| http://localhost:3000                                               | The app                                                        |
+| http://localhost:3000/projects/multi-agent-rag-research-assistant   | Example project page with the Project Chat section             |
+| http://localhost:3000/admin                                         | Admin hub linking to the four admin pages                      |
+| `localhost:5432` (PostgreSQL)                                       | The database; e.g. `docker compose exec db psql -U portfolio_app -d portfolio` |
 
 ## Scripts
 
@@ -27,8 +89,8 @@ Open http://localhost:3000 in your browser.
 | ------------------------------ | -------------------------------------- |
 | `/`                            | Landing page                           |
 | `/about-me`                    | Bio, skills, education                 |
-| `/projects`                    | Project cards, served from `data/projects.json` through `src/lib/projectStore.ts` |
-| `/projects/[slug]`             | Project detail (unknown slugs get a friendly `not-found.tsx`) |
+| `/projects`                    | Project cards, read from PostgreSQL at request time through `src/lib/projectStore.ts` |
+| `/projects/[slug]`             | Project detail with Project Chat (unknown slugs get a friendly `not-found.tsx`) |
 | `/blogs`                       | Blog list, fetched client-side from `/api/blogs` |
 | `/blogs/[slug]`                | Blog post detail, read at request time (unknown slugs get a friendly `not-found.tsx`) |
 | `/radar`                       | Interactive Tech Radar: chart, ring guide, category filter, All items list |
@@ -38,7 +100,6 @@ Open http://localhost:3000 in your browser.
 | `/admin/contacts`              | Read, update and delete submissions via `/api/contact` |
 | `/admin/radar`                 | Publish, edit and delete radar items via `/api/radar` |
 | `/contact-me`                  | Contact form posting to `/api/contact` |
-| `/contact-me-server-form`      | Contact form posting to the API below  |
 
 ## API
 
@@ -48,7 +109,6 @@ All endpoints are JSON in and JSON out. Every handler logs `METHOD path status`
 | Endpoint                  | Methods        | Status codes |
 | ------------------------- | -------------- | ------------ |
 | `/api/contact`            | `GET`, `POST`  | `200`, `201`, `400`, `500` |
-| `/api/contact-server-form`| `POST`         | `201`, `400`, `500` |
 | `/api/blogs`              | `GET`, `POST`  | `200`, `201`, `400`, `500` |
 | `/api/projects`           | `GET`, `POST`  | `200`, `201`, `400`, `500` |
 | `/api/radar`              | `GET`, `POST`  | `200`, `201`, `400`, `500` |
@@ -61,16 +121,146 @@ All endpoints are JSON in and JSON out. Every handler logs `METHOD path status`
 
 `400` means invalid JSON or failed validation (the body contains `{ error, errors }` with field errors), `404` an unknown id (`{ error: "… not found." }`), and `500` a storage failure. `GET` responses are never cached.
 
+## Database
+
+Projects, technologies, questions (inquiries) and replies are stored in
+PostgreSQL through Prisma.
+
+### Models and relations
+
+- A **Project** is tagged with many **Technologies** (many-to-many via the
+  generated join table `_ProjectTechnology`) and has many **Inquiries**.
+- An **Inquiry** is a visitor's question (with a private email) that belongs
+  to a Project and has many **Replies**.
+- A **Reply** belongs to an Inquiry.
+- Both children cascade: deleting a Project deletes its Inquiries and their
+  Replies; deleting an Inquiry deletes its Replies.
+
+```mermaid
+erDiagram
+    Project ||--o{ Inquiry : "has"
+    Project }o--o{ Technology : "tagged with"
+    Inquiry ||--o{ Reply : "has"
+```
+
+### Where things live
+
+| What                | Path                                     |
+| ------------------- | ---------------------------------------- |
+| Schema              | `prisma/schema.prisma`                   |
+| Migrations          | `prisma/migrations/<timestamp>_<name>/migration.sql` (currently `20261203000000_init` and `20261204000000_add_replies`, plus `migration_lock.toml`) |
+| Seed                | `prisma/seed.mjs`, registered as the seed command in `prisma.config.ts` |
+| Prisma client       | `src/lib/prisma.ts` (a `PrismaClient` singleton using the `@prisma/adapter-pg` driver adapter, reading `DATABASE_URL`) |
+
+### Creating a new migration
+
+```bash
+docker compose up -d db        # the local database must be running
+# edit prisma/schema.prisma
+npx prisma migrate dev --name short_description
+```
+
+This creates a new SQL file under `prisma/migrations/` and applies it to the
+local database. `npx prisma migrate deploy` (which the app container runs at
+startup) only applies migrations that exist — it never generates new ones.
+
+### Seeding
+
+`prisma/seed.mjs` reads `data/projects.json` and upserts the six portfolio
+projects (by slug), their technologies (by name), three example questions and
+three example replies (both by fixed id). Re-running
+`docker compose exec app npx prisma db seed` therefore **creates no
+duplicates** — it resets the seeded rows to their original values. Questions
+and replies posted through the UI get fresh ids and are left untouched.
+
+## Project Chat workflow
+
+How a question and a reply travel from the UI to PostgreSQL and back on
+`/projects/[slug]`:
+
+```mermaid
+flowchart TD
+    A["/projects/[slug]<br/>InquirySection.tsx"] -->|"GET /api/projects/[id]/inquiries"| B["inquiryRequest.ts<br/>inquiryStore.ts"]
+    B --> DB[("PostgreSQL")]
+    B -->|"threads: newest questions first,<br/>replies oldest first, no emails"| A
+    C["AskDialog.tsx"] -->|"POST /api/projects/[id]/inquiries<br/>name, email, question"| D["inquiryRequest.ts"]
+    D --> E["validateInquiry.ts"]
+    E -->|"invalid: 400 + field errors,<br/>no row saved"| C
+    E -->|valid| F["inquiryStore.createInquiry"]
+    F --> DB
+    G["ReplyDialog.tsx"] -->|"POST /api/inquiries/[id]/replies<br/>name, message"| H["replyRequest.ts"]
+    H --> I["validateReply.ts"]
+    I -->|"invalid: 400 + field errors,<br/>no row saved"| G
+    I -->|valid| J["replyStore.createReply"]
+    J --> DB
+    D -->|"unknown project: 404"| C
+    H -->|"unknown question: 404"| G
+```
+
+- The section (`InquirySection.tsx`) fetches the list once, renders one
+  `Thread` per question, opens the shared `Dialog` pop-ups and, after a
+  successful post, closes the dialog, refetches the list and shows a short
+  green confirmation. There are no client-side validation rules — the forms
+  render whatever field errors the API returns.
+- The route files (`src/app/api/projects/[id]/inquiries/route.ts`,
+  `src/app/api/inquiries/[id]/replies/route.ts`) are thin wrappers around the
+  shared handlers in `src/lib/inquiryRequest.ts` and `src/lib/replyRequest.ts`.
+
+Endpoints:
+
+| Endpoint                        | Method | Status codes              | Body / result |
+| ------------------------------- | ------ | ------------------------- | ------------- |
+| `/api/projects/[id]/inquiries`  | `GET`  | `200`, `404`, `500`       | The project (`id`, `slug`, `title`, technologies) with its questions and replies; newest questions first, replies oldest first. |
+| `/api/projects/[id]/inquiries`  | `POST` | `201`, `400`, `404`, `500`| `{ name, email, question }` → the created question. |
+| `/api/inquiries/[id]/replies`   | `POST` | `201`, `400`, `404`, `500`| `{ name, message }` → the created reply. |
+
+Validation rules (server-side only, values are trimmed, non-strings count as
+missing):
+
+- **Question:** name required, at most 100 characters; question required, at
+  most 1000 characters; email required, no whitespace, exactly one `@`, text
+  before the `@`, and a domain with a dot and no empty labels.
+- **Reply:** name required, at most 100 characters; message required, at most
+  1000 characters.
+
+On `400` the API returns `{ error, errors }` and **no row is created** —
+nothing is saved before validation passes. **Emails are never returned** by
+any endpoint: `GET` responses contain only id, name, question and date (plus
+replies and technologies), and the reply endpoint answers only with the
+reply.
+
+## Verify it
+
+1. Open
+   http://localhost:3000/projects/multi-agent-rag-research-assistant and
+   scroll to **Project Chat** — you should see the seeded question with its
+   two replies.
+2. Click **Ask a question**, fill in Name, Email and Question, and submit.
+   The dialog closes, a green "Question posted." banner appears, and your
+   question is at the top of the list (newest first).
+3. Click **Reply** under your question, write a short reply, and submit.
+   The reply appears indented under the question (replies are shown oldest
+   first, so it lands below the seeded ones).
+4. Click **Ask a question** again and submit the empty form. The dialog stays
+   open and shows "Name is required.", "Email is required." and "Question is
+   required." under the fields — nothing is stored (reload the page to
+   confirm).
+5. Run `docker compose down`, then `docker compose up -d`, wait a few seconds
+   and open the project page again: your question and reply are still there —
+   the data lives in the `db_data` volume, not in the container.
+6. **Warning:** `docker compose down -v` removes that volume and with it the
+   whole database. Only re-running the seed can bring the seeded rows back.
+
 ## Architecture
 
 ### Contact form flow
 
-What happens when someone submits either contact page:
+What happens when someone submits the contact page:
 
 ```mermaid
 flowchart TD
-    A["Contact page<br/>/contact-me or /contact-me-server-form"] --> B["ContactForm.tsx<br/>form UI"]
-    B -->|"POST name, email, message"| C["API route<br/>/api/contact or /api/contact-server-form"]
+    A["Contact page<br/>/contact-me"] --> B["ContactForm.tsx<br/>form UI"]
+    B -->|"POST name, email, message"| C["API route<br/>/api/contact"]
     C --> D["contactRequest.ts<br/>shared handler"]
     D --> E["validateContact.ts<br/>checks the rules"]
     E -->|invalid| F["400 + field errors<br/>shown under the fields"]
@@ -82,9 +272,9 @@ flowchart TD
 
 | Step | File | What it does |
 | ---- | ---- | ------------ |
-| Pages | `src/app/contact-me/page.tsx`, `src/app/contact-me-server-form/page.tsx` | Render the form. Each passes its own endpoint to the form. |
+| Pages | `src/app/contact-me/page.tsx` | Renders the form and passes the endpoint to it. |
 | Form | `src/components/ContactForm.tsx` | Holds the field values, sends the POST, shows success, field errors or a failure message. It has no validation rules of its own. |
-| API routes | `src/app/api/contact/route.ts`, `src/app/api/contact-server-form/route.ts` | Thin wrappers that call the shared handler. |
+| API route | `src/app/api/contact/route.ts` | Thin wrapper that calls the shared handler. |
 | Handler | `src/lib/contactRequest.ts` | Parses the request, validates, saves, and returns 400, 201 or 500. |
 | Validation | `src/lib/validateContact.ts` | Trims the values and applies the name, message and email rules. |
 | Storage | `src/lib/contactStore.ts` | Appends `{ id, name, email, message, submittedAt }` to `data/contacts.json`. |
@@ -110,10 +300,13 @@ Notes:
 - Pages live in `src/app` and use file-system routing; the shared `Navbar`
   (`src/components/Navbar.tsx`) is rendered by the root layout
   `src/app/layout.tsx`.
-- Project content is served from `data/projects.json` through
-  `src/lib/projectStore.ts` and the `/api/projects` endpoints; the projects
-  pages read it at request time (`connection()` + `<Suspense>`), so new
-  projects appear without a rebuild.
+- Projects live in **PostgreSQL** (`Project`, `Technology`, `Inquiry` and
+  `Reply` models, see [Database](#database)) and are served through
+  `src/lib/projectStore.ts` (Prisma) and the `/api/projects` endpoints; the
+  projects pages read them at request time (`connection()` + `<Suspense>`),
+  so new projects appear without a rebuild. `data/projects.json` is no
+  longer read at runtime — it is only the seed source.
+- Blogs, contacts and radar items still use the JSON file stores.
 - Validation rules live only in `src/lib/validateContact.ts` (the server is
   the source of truth); `ContactForm` renders whatever errors the API returns
   and performs no client-side validation.
@@ -123,9 +316,9 @@ Notes:
   helpers in `src/lib/jsonFileStore.ts`.
 - The `/admin/*` pages have no authentication (not required by the
   assignment), so anyone who knows the URL can edit the content.
-- `data/contacts.json`, `data/blogs.json`, `data/projects.json` and
-  `data/radar.json` are runtime data (committed as empty `[]` or seeded
-  content; the app appends to and edits them at runtime).
+- `data/contacts.json`, `data/blogs.json` and `data/radar.json` are runtime
+  data (the app appends to and edits them at runtime). `data/projects.json`
+  is committed content that only `prisma/seed.mjs` reads.
 
 ### Tech Radar (custom backend feature)
 
@@ -190,6 +383,11 @@ flowchart TD
 | --------- | ----- | ------------ |
 | `ProjectCard.tsx` | `project: Project` | One project card: link, title, summary, tech pills. |
 | `BlogCard.tsx` | `post: BlogPost` | One blog card: link, title, formatted date, excerpt. |
+| `InquirySection.tsx` | `projectId: string` | The Project Chat section: fetches the thread list, opens the ask/reply dialogs, refetches and shows the green confirmation. |
+| `Thread.tsx` | `inquiry: InquirySummary`, `onReply` | One question as a thread: initials avatar, name, date, text, reply count, and all replies below a thread line. |
+| `AskDialog.tsx` | `projectId, onClose, onPosted` | "Ask a question" pop-up (Name, Email, Question + privacy note) posting to `/api/projects/[id]/inquiries`. |
+| `ReplyDialog.tsx` | `inquiry, onClose, onPosted` | Reply pop-up (Name, Reply) showing the question it answers; posts to `/api/inquiries/[id]/replies`. |
+| `Dialog.tsx` | `open, title, onClose, children` | Shared native `<dialog>` pop-up: closes with Cancel, Escape or an outside click and focuses the first field. |
 | `RadarBoard.tsx` | `items, selectedId, onSelect, hoveredId, onHover, selectedCategory, onSelectCategory` | Lays out the radar page: ring guide, chart, filter, All items list. |
 | `RadarChart.tsx` | `items, selectedId, onSelect, hoveredId, onHover, selectedCategory` | The SVG radar: rings, quadrants, dots, sweep, tooltips. |
 | `RadarLegend.tsx` | `items, selectedId, onSelect, hoveredId, onHover, selectedCategory` | The four ring columns of All items. |

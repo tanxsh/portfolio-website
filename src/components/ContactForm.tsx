@@ -99,7 +99,7 @@ type ContactFormProps = {
 };
 
 export default function ContactForm({
-  endpoint = "/api/contact-server-form",
+  endpoint = "/api/contact",
   onQueue,
 }: ContactFormProps) {
   const [values, setValues] = useState<FormValues>(initialValues);
