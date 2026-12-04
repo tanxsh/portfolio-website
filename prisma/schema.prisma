@@ -1,0 +1,37 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Project {
+  id           String       @id @default(uuid())
+  slug         String       @unique
+  title        String
+  summary      String
+  description  String
+  link         String
+  createdAt    DateTime     @default(now())
+  technologies Technology[] @relation("ProjectTechnology")
+  inquiries    Inquiry[]
+}
+
+model Technology {
+  id       String    @id @default(uuid())
+  name     String    @unique
+  projects Project[] @relation("ProjectTechnology")
+}
+
+model Inquiry {
+  id        String   @id @default(uuid())
+  name      String
+  email     String
+  question  String
+  createdAt DateTime @default(now())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
