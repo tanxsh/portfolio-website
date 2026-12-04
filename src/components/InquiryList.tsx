@@ -1,12 +1,14 @@
-import { formatDate } from "@/lib/blogFormat";
+import Thread from "@/components/Thread";
 import type { ProjectInquiriesResponse } from "@/lib/inquiryRequest";
+import type { InquirySummary } from "@/lib/inquiryStore";
 
 type InquiryListProps = {
   data: ProjectInquiriesResponse | null;
   loadError: string | null;
+  onReply: (inquiry: InquirySummary) => void;
 };
 
-export default function InquiryList({ data, loadError }: InquiryListProps) {
+export default function InquiryList({ data, loadError, onReply }: InquiryListProps) {
   if (loadError) {
     return (
       <p
@@ -24,60 +26,15 @@ export default function InquiryList({ data, loadError }: InquiryListProps) {
 
   return (
     <div>
-      <h3 className="mt-6 text-sm font-medium text-foreground">
-        Technologies
-      </h3>
-      <ul className="mt-2 flex flex-wrap gap-2">
-        {data.project.technologies.map((technology) => (
-          <li
-            key={technology}
-            className="rounded-full border border-zinc-300 px-3 py-1 text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400"
-          >
-            {technology}
-          </li>
-        ))}
-      </ul>
-
       <h3 className="mt-6 text-sm font-medium text-foreground">Questions</h3>
       {data.inquiries.length === 0 ? (
         <p className="mt-2 text-sm text-muted">
           No questions yet. Be the first to ask about this project.
         </p>
       ) : (
-        <ul className="mt-2 flex flex-col gap-3">
+        <ul className="mt-3 flex flex-col gap-3">
           {data.inquiries.map((inquiry) => (
-            <li key={inquiry.id} className="card p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-sm font-medium text-foreground">
-                  {inquiry.name}
-                </p>
-                <p className="text-xs text-muted">
-                  {formatDate(inquiry.createdAt)}
-                </p>
-              </div>
-              <p className="mt-1.5 text-sm leading-6 text-muted">
-                {inquiry.question}
-              </p>
-              {inquiry.replies.length > 0 && (
-                <ul className="mt-3 flex flex-col gap-2 border-l-2 border-zinc-200 pl-3 dark:border-zinc-700">
-                  {inquiry.replies.map((reply) => (
-                    <li key={reply.id}>
-                      <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <p className="text-xs font-medium text-foreground">
-                          {reply.name}
-                        </p>
-                        <p className="text-xs text-muted">
-                          {formatDate(reply.createdAt)}
-                        </p>
-                      </div>
-                      <p className="mt-1 text-sm leading-6 text-muted">
-                        {reply.message}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
+            <Thread key={inquiry.id} inquiry={inquiry} onReply={onReply} />
           ))}
         </ul>
       )}
